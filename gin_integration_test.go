@@ -295,12 +295,13 @@ func TestUnixSocket(t *testing.T) {
 		router.GET("/example", func(c *Context) { c.String(http.StatusOK, "it worked") })
 		assert.NoError(t, router.RunUnix(unixTestSocket))
 	}()
-	// have to wait for the goroutine to start and run the server
-	// otherwise the main thread will complete
-	time.Sleep(5 * time.Millisecond)
-
-	c, err := net.Dial("unix", unixTestSocket)
-	require.NoError(t, err)
+	var c net.Conn
+	require.EventuallyWithT(t, func(collect *assert.CollectT) {
+		var err error
+		c, err = net.DialTimeout("unix", unixTestSocket, 100*time.Millisecond)
+		assert.NoError(collect, err)
+	}, 5*time.Second, 5*time.Millisecond)
+	defer c.Close()
 
 	fmt.Fprint(c, "GET /example HTTP/1.0\r\n\r\n")
 	scanner := bufio.NewScanner(c)
